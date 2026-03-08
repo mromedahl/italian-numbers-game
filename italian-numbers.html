@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Italian Numbers Game</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Georgia', serif;
+      background: linear-gradient(135deg, #009246 0%, #009246 33%, #fff 33%, #fff 66%, #ce2b37 66%, #ce2b37 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .card {
+      background: white;
+      border-radius: 16px;
+      padding: 48px 56px;
+      width: 480px;
+      text-align: center;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+    }
+
+    .flag-stripe {
+      display: flex;
+      height: 6px;
+      border-radius: 3px;
+      overflow: hidden;
+      margin-bottom: 28px;
+    }
+    .flag-stripe div { flex: 1; }
+    .flag-stripe .g { background: #009246; }
+    .flag-stripe .w { background: #f0f0f0; }
+    .flag-stripe .r { background: #ce2b37; }
+
+    h1 {
+      font-size: 1.3rem;
+      color: #555;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-bottom: 32px;
+    }
+
+    .progress {
+      font-size: 0.85rem;
+      color: #aaa;
+      margin-bottom: 8px;
+    }
+
+    .progress-bar {
+      height: 4px;
+      background: #f0f0f0;
+      border-radius: 2px;
+      margin-bottom: 36px;
+      overflow: hidden;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      background: #009246;
+      border-radius: 2px;
+      transition: width 0.4s ease;
+    }
+
+    .question {
+      font-size: 3.2rem;
+      font-weight: bold;
+      color: #1a1a1a;
+      margin-bottom: 8px;
+      min-height: 80px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .hint {
+      font-size: 0.9rem;
+      color: #bbb;
+      margin-bottom: 28px;
+      min-height: 22px;
+    }
+
+    input[type="number"] {
+      width: 100%;
+      padding: 14px 20px;
+      font-size: 1.4rem;
+      border: 2px solid #e0e0e0;
+      border-radius: 10px;
+      text-align: center;
+      outline: none;
+      transition: border-color 0.2s;
+      -moz-appearance: textfield;
+    }
+    input[type="number"]::-webkit-outer-spin-button,
+    input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; }
+    input[type="number"]:focus { border-color: #009246; }
+    input[type="number"].correct { border-color: #009246; background: #f0fff4; }
+    input[type="number"].wrong { border-color: #ce2b37; background: #fff5f5; }
+
+    .feedback {
+      font-size: 1rem;
+      font-weight: bold;
+      margin-top: 14px;
+      min-height: 24px;
+      transition: opacity 0.3s;
+    }
+    .feedback.correct { color: #009246; }
+    .feedback.wrong { color: #ce2b37; }
+
+    button {
+      margin-top: 24px;
+      padding: 14px 40px;
+      font-size: 1rem;
+      background: #1a1a1a;
+      color: white;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      letter-spacing: 1px;
+      transition: background 0.2s, transform 0.1s;
+    }
+    button:hover { background: #333; }
+    button:active { transform: scale(0.98); }
+
+    /* Score screen */
+    .score-screen { display: none; }
+    .score-screen.visible { display: block; }
+    .game-screen.hidden { display: none; }
+
+    .score-number {
+      font-size: 5rem;
+      font-weight: bold;
+      color: #1a1a1a;
+      line-height: 1;
+    }
+    .score-label {
+      font-size: 1rem;
+      color: #888;
+      margin-bottom: 8px;
+    }
+    .score-out-of {
+      font-size: 1.2rem;
+      color: #aaa;
+      margin-bottom: 8px;
+    }
+    .score-message {
+      font-size: 1.1rem;
+      color: #555;
+      margin: 20px 0 32px;
+    }
+
+    .review {
+      text-align: left;
+      margin: 24px 0;
+      border-top: 1px solid #f0f0f0;
+      padding-top: 20px;
+    }
+    .review-title {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #aaa;
+      margin-bottom: 12px;
+    }
+    .review-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 0;
+      font-size: 0.95rem;
+      border-bottom: 1px solid #f8f8f8;
+    }
+    .review-item .italian { color: #555; }
+    .review-item .num { font-weight: bold; color: #1a1a1a; }
+    .review-item .result { font-size: 0.85rem; }
+    .review-item .result.ok { color: #009246; }
+    .review-item .result.bad { color: #ce2b37; }
+  </style>
+</head>
+<body>
+<div class="card">
+  <!-- Game screen -->
+  <div class="game-screen" id="gameScreen">
+    <div class="flag-stripe"><div class="g"></div><div class="w"></div><div class="r"></div></div>
+    <h1>Italian Numbers</h1>
+    <div class="progress" id="progressText">Question 1 of 10</div>
+    <div class="progress-bar"><div class="progress-bar-fill" id="progressFill" style="width:0%"></div></div>
+    <div class="question" id="question">—</div>
+    <div class="hint" id="hint"></div>
+    <input type="number" id="answer" placeholder="?" min="1" max="100" autocomplete="off" />
+    <div class="feedback" id="feedback"></div>
+    <button id="nextBtn" style="display:none">Next &rarr;</button>
+  </div>
+
+  <!-- Score screen -->
+  <div class="score-screen" id="scoreScreen">
+    <div class="flag-stripe"><div class="g"></div><div class="w"></div><div class="r"></div></div>
+    <h1>Game Over</h1>
+    <div class="score-label">Your score</div>
+    <div class="score-number" id="scoreNumber">0</div>
+    <div class="score-out-of" id="scoreOutOf">out of 10</div>
+    <div class="score-message" id="scoreMessage"></div>
+    <div class="review" id="review"></div>
+    <button onclick="startGame()">Play Again</button>
+  </div>
+</div>
+
+<script>
+const ITALIAN = {
+  1:'uno', 2:'due', 3:'tre', 4:'quattro', 5:'cinque',
+  6:'sei', 7:'sette', 8:'otto', 9:'nove', 10:'dieci',
+  11:'undici', 12:'dodici', 13:'tredici', 14:'quattordici', 15:'quindici',
+  16:'sedici', 17:'diciassette', 18:'diciotto', 19:'diciannove', 20:'venti',
+  21:'ventuno', 22:'ventidue', 23:'ventitr\u00e9', 24:'ventiquattro', 25:'venticinque',
+  26:'ventisei', 27:'ventisette', 28:'ventotto', 29:'ventinove', 30:'trenta',
+  31:'trentuno', 32:'trentadue', 33:'trentatr\u00e9', 34:'trentaquattro', 35:'trentacinque',
+  36:'trentasei', 37:'trentasette', 38:'trentotto', 39:'trentanove', 40:'quaranta',
+  41:'quarantuno', 42:'quarantadue', 43:'quarantatr\u00e9', 44:'quarantaquattro', 45:'quarantacinque',
+  46:'quarantasei', 47:'quarantasette', 48:'quarantotto', 49:'quarantanove', 50:'cinquanta',
+  51:'cinquantuno', 52:'cinquantadue', 53:'cinquantatr\u00e9', 54:'cinquantaquattro', 55:'cinquantacinque',
+  56:'cinquantasei', 57:'cinquantasette', 58:'cinquantotto', 59:'cinquantanove', 60:'sessanta',
+  61:'sessantuno', 62:'sessantadue', 63:'sessantatr\u00e9', 64:'sessantaquattro', 65:'sessantacinque',
+  66:'sessantasei', 67:'sessantasette', 68:'sessantotto', 69:'sessantanove', 70:'settanta',
+  71:'settantuno', 72:'settantadue', 73:'settantatr\u00e9', 74:'settantaquattro', 75:'settantacinque',
+  76:'settantasei', 77:'settantasette', 78:'settantotto', 79:'settantanove', 80:'ottanta',
+  81:'ottantuno', 82:'ottantadue', 83:'ottantatr\u00e9', 84:'ottantaquattro', 85:'ottantacinque',
+  86:'ottantasei', 87:'ottantasette', 88:'ottantotto', 89:'ottantanove', 90:'novanta',
+  91:'novantuno', 92:'novantadue', 93:'novantatr\u00e9', 94:'novantaquattro', 95:'novantacinque',
+  96:'novantasei', 97:'novantasette', 98:'novantotto', 99:'novantanove', 100:'cento'
+};
+
+const TOTAL = 10;
+let questions = [], current = 0, score = 0, answered = false, history = [];
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function startGame() {
+  const nums = Object.keys(ITALIAN).map(Number);
+  questions = shuffle(nums).slice(0, TOTAL);
+  current = 0; score = 0; answered = false; history = [];
+
+  document.getElementById('scoreScreen').classList.remove('visible');
+  document.getElementById('gameScreen').classList.remove('hidden');
+  document.getElementById('nextBtn').style.display = 'none';
+  showQuestion();
+}
+
+function showQuestion() {
+  answered = false;
+  const n = questions[current];
+  document.getElementById('question').textContent = ITALIAN[n];
+  document.getElementById('hint').textContent = '';
+  document.getElementById('feedback').textContent = '';
+  document.getElementById('feedback').className = 'feedback';
+  document.getElementById('progressText').textContent = `Question ${current + 1} of ${TOTAL}`;
+  document.getElementById('progressFill').style.width = `${(current / TOTAL) * 100}%`;
+  document.getElementById('nextBtn').style.display = 'none';
+
+  const input = document.getElementById('answer');
+  input.value = '';
+  input.className = '';
+  input.disabled = false;
+  input.focus();
+}
+
+function submitAnswer() {
+  if (answered) return;
+  const input = document.getElementById('answer');
+  const val = parseInt(input.value, 10);
+  if (!val || val < 1 || val > 100) {
+    input.focus();
+    return;
+  }
+
+  answered = true;
+  input.disabled = true;
+  const correct = questions[current];
+  const isCorrect = val === correct;
+
+  if (isCorrect) {
+    score++;
+    input.classList.add('correct');
+    document.getElementById('feedback').textContent = 'Corretto! ✓';
+    document.getElementById('feedback').className = 'feedback correct';
+  } else {
+    input.classList.add('wrong');
+    document.getElementById('feedback').textContent = `Sbagliato — the answer was ${correct}`;
+    document.getElementById('feedback').className = 'feedback wrong';
+  }
+
+  history.push({ n: correct, italian: ITALIAN[correct], guess: val, correct: isCorrect });
+
+  if (current + 1 < TOTAL) {
+    document.getElementById('nextBtn').style.display = 'inline-block';
+  } else {
+    setTimeout(showScore, 800);
+  }
+}
+
+function showScore() {
+  document.getElementById('gameScreen').classList.add('hidden');
+  const ss = document.getElementById('scoreScreen');
+  ss.classList.add('visible');
+
+  document.getElementById('scoreNumber').textContent = score;
+  document.getElementById('scoreOutOf').textContent = `out of ${TOTAL}`;
+
+  const pct = score / TOTAL;
+  let msg = '';
+  if (pct === 1) msg = 'Perfetto! You nailed every number!';
+  else if (pct >= 0.8) msg = 'Bravissimo! Almost perfect!';
+  else if (pct >= 0.6) msg = 'Bene! Good effort — keep practicing.';
+  else if (pct >= 0.4) msg = 'Not bad — Italian numbers take time!';
+  else msg = 'Keep practicing — you\'ll get there!';
+  document.getElementById('scoreMessage').textContent = msg;
+
+  // Review
+  const rev = document.getElementById('review');
+  rev.innerHTML = '<div class="review-title">Round review</div>';
+  history.forEach(h => {
+    const div = document.createElement('div');
+    div.className = 'review-item';
+    div.innerHTML = `
+      <span class="italian">${h.italian}</span>
+      <span class="num">${h.n}</span>
+      <span class="result ${h.correct ? 'ok' : 'bad'}">${h.correct ? 'Correct' : `You said ${h.guess}`}</span>
+    `;
+    rev.appendChild(div);
+  });
+}
+
+// Events
+document.getElementById('answer').addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    if (answered) {
+      advanceOrEnd();
+    } else {
+      submitAnswer();
+    }
+  }
+});
+
+document.getElementById('nextBtn').addEventListener('click', advanceOrEnd);
+
+function advanceOrEnd() {
+  current++;
+  if (current < TOTAL) {
+    showQuestion();
+  } else {
+    showScore();
+  }
+}
+
+startGame();
+</script>
+</body>
+</html>
