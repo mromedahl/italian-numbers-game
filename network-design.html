@@ -459,61 +459,69 @@ function renderDiagram(d) {
 //  2-Switch diagram
 // ═══════════════════════════════════════════════════════
 function draw2Switch(d) {
-  const W = 800, H = 480;
-  const SW = 200, SH = 72;   // switch box size
-  const s1x = 80, s2x = W - 80 - SW;
-  const sy   = 190;
-  const srvY = sy + SH + 100;
-  const srvW = SW, srvH = 44;
-
+  const W = 820, H = 400;
+  const SW = 160, SH = 40;
+  const s1x = 100, s2x = W - 100 - SW;
+  const sy   = 155;
+  const srvY = sy + SH + 110;
+  const srvW = SW, srvH = 36;
   const midX = (s1x + SW + s2x) / 2;
+  const linkGap = s2x - (s1x + SW);
+
+  // Draw 9 evenly-spaced parallel inter-switch lines
+  const N_LINKS = 9;
+  let linkLines = '';
+  for (let i = 0; i < N_LINKS; i++) {
+    const yFrac = (i + 0.5) / N_LINKS;
+    const y = sy + yFrac * SH;
+    const op = i === Math.floor(N_LINKS / 2) ? 0.85 : 0.35 + (0.5 - Math.abs(yFrac - 0.5)) * 0.6;
+    const sw = i === Math.floor(N_LINKS / 2) ? 2 : 1;
+    linkLines += line(s1x + SW, y, s2x, y, '#58a6ff', sw, '', op);
+  }
 
   let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
   <rect width="${W}" height="${H}" fill="#0d1117" rx="8"/>
 
-  ${text(W/2, 32, '2-Switch — Non-Blocking Fabric', { fs: 16, weight: '700', fill: '#58a6ff' })}
-  ${text(W/2, 52, `${d.portSpeed}G server ports  ·  32 × 800G inter-switch links  ·  1:1 oversubscription  ·  2 switches`, { fs: 11, fill: '#8b949e' })}
+  ${text(W/2, 28, '2-Switch — Non-Blocking Fabric', { fs: 15, weight: '700', fill: '#58a6ff' })}
+  ${text(W/2, 46, `${d.portSpeed}G server ports  ·  32 × 800G inter-switch links  ·  1:1 oversubscription`, { fs: 10, fill: '#8b949e' })}
 
-  <!-- Inter-switch connection band -->
-  <rect x="${s1x + SW}" y="${sy + 10}" width="${s2x - s1x - SW}" height="${SH - 20}"
-        fill="rgba(88,166,255,0.07)" rx="0"/>
-  ${line(s1x + SW, sy + 20, s2x, sy + 20, '#58a6ff', 1.2, '', 0.45)}
-  ${line(s1x + SW, sy + SH/2, s2x, sy + SH/2, '#58a6ff', 2, '', 0.75)}
-  ${line(s1x + SW, sy + SH - 20, s2x, sy + SH - 20, '#58a6ff', 1.2, '', 0.45)}
-  ${text(midX, sy + SH/2 - 10, '32 × 800G inter-switch links', { fs: 11, fill: '#58a6ff', weight: '600' })}
-  ${text(midX, sy + SH/2 + 8, '25.6 Tbps non-blocking', { fs: 10, fill: '#8b949e' })}
+  <!-- Labels above switches -->
+  ${text(s1x + SW/2, sy - 18, 'Leaf Switch 1', { fs: 11, weight: '600', fill: '#3fb950' })}
+  ${text(s1x + SW/2, sy - 6,  '64p · 800G', { fs: 9, fill: '#8b949e' })}
+  ${text(s2x + SW/2, sy - 18, 'Leaf Switch 2', { fs: 11, weight: '600', fill: '#3fb950' })}
+  ${text(s2x + SW/2, sy - 6,  '64p · 800G', { fs: 9, fill: '#8b949e' })}
 
-  <!-- Leaf Switch 1 -->
-  ${rect(s1x, sy, SW, SH, 7, '#161b22', '#3fb950')}
-  ${text(s1x + SW/2, sy + 20, 'Leaf Switch 1', { fs: 14, weight: '700', fill: '#3fb950' })}
-  ${text(s1x + SW/2, sy + 38, '64-port  ·  800G/port', { fs: 10, fill: '#8b949e' })}
-  ${text(s1x + SW/2, sy + 56, `↓ ${d.serverPortsPerLeaf}×${d.portSpeed}G  ↔ 32×800G`, { fs: 11, fill: '#c9d1d9' })}
+  <!-- Connection lines (drawn before boxes so boxes render on top) -->
+  ${linkLines}
 
-  <!-- Leaf Switch 2 -->
-  ${rect(s2x, sy, SW, SH, 7, '#161b22', '#3fb950')}
-  ${text(s2x + SW/2, sy + 20, 'Leaf Switch 2', { fs: 14, weight: '700', fill: '#3fb950' })}
-  ${text(s2x + SW/2, sy + 38, '64-port  ·  800G/port', { fs: 10, fill: '#8b949e' })}
-  ${text(s2x + SW/2, sy + 56, `↓ ${d.serverPortsPerLeaf}×${d.portSpeed}G  ↔ 32×800G`, { fs: 11, fill: '#c9d1d9' })}
+  <!-- Link label in gap -->
+  ${text(midX, sy + SH/2 - 8, '32 × 800G', { fs: 11, fill: '#58a6ff', weight: '700' })}
+  ${text(midX, sy + SH/2 + 8, '25.6 Tbps', { fs: 10, fill: '#8b949e' })}
+
+  <!-- Switch boxes (no text inside) -->
+  ${rect(s1x, sy, SW, SH, 5, '#161b22', '#3fb950')}
+  ${rect(s2x, sy, SW, SH, 5, '#161b22', '#3fb950')}
+
+  <!-- Labels below switches -->
+  ${text(s1x + SW/2, sy + SH + 13, `↓ ${d.serverPortsPerLeaf}×${d.portSpeed}G servers`, { fs: 10, fill: '#8b949e' })}
+  ${text(s2x + SW/2, sy + SH + 13, `↓ ${d.serverPortsPerLeaf}×${d.portSpeed}G servers`, { fs: 10, fill: '#8b949e' })}
 
   <!-- Server blocks -->
-  ${line(s1x + SW/2, sy + SH, s1x + SW/2, srvY, '#3fb950', 1.5, '5,4', 0.6)}
-  ${rect(s1x, srvY, srvW, srvH, 6, 'rgba(210,168,255,0.1)', '#d2a8ff')}
-  ${text(s1x + srvW/2, srvY + 17, `${d.serverPortsPerLeaf} × ${d.portSpeed}G`, { fs: 13, weight: '700', fill: '#d2a8ff' })}
-  ${text(s1x + srvW/2, srvY + 34, 'Server Connections', { fs: 10, fill: '#8b949e' })}
+  ${line(s1x + SW/2, sy + SH + 22, s1x + SW/2, srvY, '#3fb950', 1.5, '4,3', 0.5)}
+  ${rect(s1x, srvY, srvW, srvH, 5, 'rgba(210,168,255,0.1)', '#d2a8ff')}
+  ${text(s1x + srvW/2, srvY + 14, `${d.serverPortsPerLeaf} × ${d.portSpeed}G`, { fs: 12, weight: '700', fill: '#d2a8ff' })}
+  ${text(s1x + srvW/2, srvY + 28, 'Server Connections', { fs: 9, fill: '#8b949e' })}
 
-  ${line(s2x + SW/2, sy + SH, s2x + SW/2, srvY, '#3fb950', 1.5, '5,4', 0.6)}
-  ${rect(s2x, srvY, srvW, srvH, 6, 'rgba(210,168,255,0.1)', '#d2a8ff')}
-  ${text(s2x + srvW/2, srvY + 17, `${d.serverPortsPerLeaf} × ${d.portSpeed}G`, { fs: 13, weight: '700', fill: '#d2a8ff' })}
-  ${text(s2x + srvW/2, srvY + 34, 'Server Connections', { fs: 10, fill: '#8b949e' })}
+  ${line(s2x + SW/2, sy + SH + 22, s2x + SW/2, srvY, '#3fb950', 1.5, '4,3', 0.5)}
+  ${rect(s2x, srvY, srvW, srvH, 5, 'rgba(210,168,255,0.1)', '#d2a8ff')}
+  ${text(s2x + srvW/2, srvY + 14, `${d.serverPortsPerLeaf} × ${d.portSpeed}G`, { fs: 12, weight: '700', fill: '#d2a8ff' })}
+  ${text(s2x + srvW/2, srvY + 28, 'Server Connections', { fs: 9, fill: '#8b949e' })}
 
   <!-- Summary -->
-  ${text(W/2, srvY + srvH + 32,
-    `Total: ${d.totalServerPorts} × ${d.portSpeed}G server ports  ·  ${fmt(d.totalBandwidthGbps)} aggregate  ·  2 switches`,
-    { fs: 12, fill: '#8b949e' })}
-
-  ${d.portSpeed === 400 ? text(W/2, srvY + srvH + 50,
-    '32 physical ports per switch broken out to 2×400G for servers  ·  32 physical ports at 800G for inter-switch',
-    { fs: 10, fill: '#8b949e', opacity: 0.8 }) : ''}
+  <rect x="40" y="${H - 36}" width="${W - 80}" height="26" fill="rgba(88,166,255,0.08)" rx="5"/>
+  ${text(W/2, H - 18,
+    `${d.totalServerPorts} × ${d.portSpeed}G total  ·  ${fmt(d.totalBandwidthGbps)} aggregate  ·  2 switches`,
+    { fs: 11, fill: '#58a6ff' })}
 </svg>`;
   return s;
 }
@@ -522,129 +530,95 @@ function draw2Switch(d) {
 //  Spine/Leaf diagram
 // ═══════════════════════════════════════════════════════
 function drawSpineLeaf(d) {
-  // How many boxes to actually render
-  const MAX_SPINE = Math.min(d.spineCount, 10);
-  const MAX_LEAF  = Math.min(d.leafCount,  10);
-  const showSpineMore = d.spineCount > MAX_SPINE;
-  const showLeafMore  = d.leafCount  > MAX_LEAF;
+  // ── Sizing: fit ALL switches in a fixed target width ──
+  const PAD_L    = 68;  // left padding (for tier labels)
+  const PAD_R    = 24;
+  const TARGET_W = 1020;
+  const maxRow   = Math.max(d.spineCount, d.leafCount);
 
-  const spineBoxes = MAX_SPINE + (showSpineMore ? 1 : 0);
-  const leafBoxes  = MAX_LEAF  + (showLeafMore  ? 1 : 0);
-  const visBoxes   = Math.max(spineBoxes, leafBoxes);
+  // Switch width dynamically chosen to fill TARGET_W
+  const stride   = Math.floor((TARGET_W - PAD_L - PAD_R) / maxRow);
+  const SW       = Math.max(10, stride - Math.max(3, Math.round(stride * 0.18)));
+  const HGAP     = stride - SW;
+  const SH       = Math.max(8, Math.round(SW * 0.62));  // height proportional
+  const rx       = Math.max(2, Math.round(SW * 0.12));
 
-  const SW = 72, SH = 58, HGAP = 14;
-  const PAD = 50;
-  const boxStride = SW + HGAP;
+  const spineRowW = d.spineCount * stride - HGAP;
+  const leafRowW  = d.leafCount  * stride - HGAP;
+  const W         = PAD_L + Math.max(spineRowW, leafRowW) + PAD_R + HGAP;
 
-  const W = Math.max(860, PAD * 2 + visBoxes * boxStride - HGAP + PAD);
-  const SPINE_Y  = 80;
-  const LEAF_Y   = SPINE_Y + SH + 130;
-  const SERVER_Y = LEAF_Y  + SH + 80;
-  const H        = SERVER_Y + 70;
+  // Show small index numbers only when switches are wide enough
+  const showIdx = SW >= 22;
+  const labelFs = Math.max(7, Math.min(10, SW * 0.18));
 
-  // Row x offsets to center each row
-  const spineRowW = spineBoxes * boxStride - HGAP;
-  const leafRowW  = leafBoxes  * boxStride - HGAP;
-  const spineX0   = (W - spineRowW) / 2;
-  const leafX0    = (W - leafRowW)  / 2;
+  // Vertical layout
+  const TITLE_H  = 58;
+  const SPINE_Y  = TITLE_H + 26;
+  const VGAP     = Math.max(70, Math.min(120, W * 0.09));  // gap for connection lines
+  const LEAF_Y   = SPINE_Y + SH + VGAP;
+  const SRV_GAP  = Math.max(28, Math.min(50, VGAP * 0.45));
+  const SERVER_Y = LEAF_Y + SH + SRV_GAP;
+  const srvH     = Math.max(12, Math.min(26, SH * 0.8));
+  const H        = SERVER_Y + srvH + 52;
 
-  // Fabric region
-  const fabTop    = SPINE_Y + SH + 6;
-  const fabBot    = LEAF_Y - 6;
-  const fabLeft   = Math.min(spineX0, leafX0) - 12;
-  const fabRight  = Math.max(spineX0 + spineRowW, leafX0 + leafRowW) + 12;
+  // Row x offsets (centre each tier independently)
+  const spineX0 = PAD_L + ((W - PAD_L - PAD_R) - spineRowW) / 2;
+  const leafX0  = PAD_L + ((W - PAD_L - PAD_R) - leafRowW)  / 2;
 
-  let s = `<svg width="${W}" height="${H + 50}" viewBox="0 0 ${W} ${H + 50}" xmlns="http://www.w3.org/2000/svg">
-  <rect width="${W}" height="${H + 50}" fill="#0d1117" rx="8"/>
+  // Pre-compute centres
+  const spineCX = Array.from({length: d.spineCount}, (_, i) => spineX0 + i * stride + SW / 2);
+  const leafCX  = Array.from({length: d.leafCount},  (_, i) => leafX0  + i * stride + SW / 2);
 
-  ${text(W/2, 28, 'Spine / Leaf — Non-Blocking Fat-Tree', { fs: 16, weight: '700', fill: '#58a6ff' })}
-  ${text(W/2, 48, `${d.spineCount} spine  ·  ${d.leafCount} leaf  ·  ${d.totalSwitches} total switches  ·  ${d.portSpeed}G server ports  ·  1:1 oversubscription`, { fs: 11, fill: '#8b949e' })}
+  // Line opacity: scale so the fabric doesn't look solid on large designs
+  const totalLines  = d.spineCount * d.leafCount;
+  const lineOpacity = Math.max(0.06, Math.min(0.55, 3.5 / Math.sqrt(totalLines)));
+  const lineSW      = Math.max(0.5, Math.min(1.2, 8 / Math.sqrt(totalLines)));
+
+  // ── Build SVG ──
+  let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+  <rect width="${W}" height="${H}" fill="#0d1117" rx="8"/>
+
+  ${text(W/2, 22, 'Spine / Leaf — Non-Blocking Fat-Tree', { fs: 15, weight: '700', fill: '#58a6ff' })}
+  ${text(W/2, 40, `${d.spineCount} spine  ·  ${d.leafCount} leaf  ·  ${d.totalSwitches} switches  ·  ${d.linksPerLeafPerSpine}×800G per leaf-spine pair  ·  ${d.portSpeed}G server ports  ·  1:1`, { fs: 10, fill: '#8b949e' })}
 
   <!-- Tier labels -->
-  ${text(16, SPINE_Y + SH/2 + 5, 'SPINE', { fs: 9, fill: '#f78166', weight: '700', anchor: 'start' })}
-  ${text(16, LEAF_Y  + SH/2 + 5, 'LEAF',  { fs: 9, fill: '#3fb950', weight: '700', anchor: 'start' })}
-  ${text(16, SERVER_Y + 22, 'SERVERS', { fs: 9, fill: '#d2a8ff', weight: '700', anchor: 'start' })}
-
-  <!-- Fabric region -->
-  <rect x="${fabLeft}" y="${fabTop}" width="${fabRight - fabLeft}" height="${fabBot - fabTop}"
-        fill="rgba(88,166,255,0.05)" stroke="rgba(88,166,255,0.15)" stroke-width="1" rx="6"/>
-  ${text(W/2, fabTop + (fabBot - fabTop)/2 - 2,
-    `Full-mesh: each leaf → all ${d.spineCount} spine  ·  ${d.linksPerLeafPerSpine}×800G per leaf-spine pair  ·  ${d.interSwitchLinks}×800G total uplinks/leaf`,
-    { fs: 11, fill: 'rgba(88,166,255,0.65)', weight: '600' })}
-  ${text(W/2, fabTop + (fabBot - fabTop)/2 + 16,
-    `Each spine: ${d.portsUsedPerSpine} of 64 ports used  (${d.leafCount} leaves × ${d.linksPerLeafPerSpine} links)`,
-    { fs: 10, fill: 'rgba(88,166,255,0.45)' })}
+  ${text(8, SPINE_Y  + SH / 2 + 4, 'SPINE',   { fs: 8, fill: '#f78166', weight: '700', anchor: 'start' })}
+  ${text(8, LEAF_Y   + SH / 2 + 4, 'LEAF',    { fs: 8, fill: '#3fb950', weight: '700', anchor: 'start' })}
+  ${text(8, SERVER_Y + srvH / 2 + 4, 'SERVERS', { fs: 8, fill: '#d2a8ff', weight: '700', anchor: 'start' })}
 `;
 
-  // ── Spine switches ──
-  const spineCenters = [];
-  for (let i = 0; i < MAX_SPINE; i++) {
-    const x = spineX0 + i * boxStride;
-    const cx = x + SW/2;
-    spineCenters.push(cx);
-    s += `
-  ${rect(x, SPINE_Y, SW, SH, 6, '#161b22', '#f78166')}
-  ${text(cx, SPINE_Y + 18, `S${i+1}`, { fs: 13, weight: '700', fill: '#f78166' })}
-  ${text(cx, SPINE_Y + 33, '64p · 800G', { fs: 9, fill: '#8b949e' })}
-  ${text(cx, SPINE_Y + 48, `${d.portsUsedPerSpine}/${SWITCH_PORTS}p used`, { fs: 9, fill: '#c9d1d9' })}`;
-  }
-  if (showSpineMore) {
-    const x = spineX0 + MAX_SPINE * boxStride;
-    spineCenters.push(x + SW/2);
-    s += `
-  ${rect(x, SPINE_Y, SW, SH, 6, '#161b22', 'rgba(247,129,102,0.35)')}
-  ${text(x + SW/2, SPINE_Y + 26, '···', { fs: 20, fill: '#f78166' })}
-  ${text(x + SW/2, SPINE_Y + 46, `+${d.spineCount - MAX_SPINE} more`, { fs: 9, fill: '#8b949e' })}`;
+  // ── Connection lines (drawn first, behind boxes) ──
+  for (const lx of leafCX) {
+    for (const sx of spineCX) {
+      s += line(sx, SPINE_Y + SH, lx, LEAF_Y, '#58a6ff', lineSW, '', lineOpacity);
+    }
   }
 
-  // ── Leaf switches + server blocks ──
-  const leafCenters = [];
-  for (let i = 0; i < MAX_LEAF; i++) {
-    const x = leafX0 + i * boxStride;
-    const cx = x + SW/2;
-    leafCenters.push(cx);
+  // ── Spine boxes ──
+  spineCX.forEach((cx, i) => {
+    const x = cx - SW / 2;
+    s += rect(x, SPINE_Y, SW, SH, rx, '#1e1e2e', '#f78166');
+    if (showIdx) s += text(cx, SPINE_Y - 4, `S${i+1}`, { fs: labelFs, fill: '#f78166', weight: '600' });
+  });
 
-    // Uplink: one line from leaf center to fabric top (representing full-mesh)
-    s += line(cx, LEAF_Y, cx, fabBot, '#58a6ff', 1, '4,3', 0.5);
+  // ── Leaf boxes + server blocks ──
+  leafCX.forEach((cx, i) => {
+    const x = cx - SW / 2;
+    s += rect(x, LEAF_Y, SW, SH, rx, '#1e2e1e', '#3fb950');
+    if (showIdx) s += text(cx, LEAF_Y + SH + 11, `L${i+1}`, { fs: labelFs, fill: '#3fb950' });
 
-    s += `
-  ${rect(x, LEAF_Y, SW, SH, 6, '#161b22', '#3fb950')}
-  ${text(cx, LEAF_Y + 18, `L${i+1}`, { fs: 13, weight: '700', fill: '#3fb950' })}
-  ${text(cx, LEAF_Y + 33, '64p · 800G', { fs: 9, fill: '#8b949e' })}
-  ${text(cx, LEAF_Y + 48, `↓${d.serverPortsPerLeaf}p`, { fs: 9, fill: '#c9d1d9' })}`;
+    // Downlink to server block
+    s += line(cx, LEAF_Y + SH, cx, SERVER_Y, '#3fb950', Math.max(0.6, lineSW), '', Math.min(0.6, lineOpacity * 2));
+    s += rect(x, SERVER_Y, SW, srvH, Math.max(2, rx - 1), 'rgba(210,168,255,0.1)', 'rgba(210,168,255,0.55)');
+  });
 
-    // Server block
-    const srvBoxW = SW, srvBoxH = 38;
-    s += `
-  ${line(cx, LEAF_Y + SH, cx, SERVER_Y, '#3fb950', 1.5, '4,3', 0.55)}
-  ${rect(x, SERVER_Y, srvBoxW, srvBoxH, 5, 'rgba(210,168,255,0.1)', 'rgba(210,168,255,0.5)')}
-  ${text(cx, SERVER_Y + 16, `${d.serverPortsPerLeaf}×`, { fs: 12, weight: '700', fill: '#d2a8ff' })}
-  ${text(cx, SERVER_Y + 31, `${d.portSpeed}G`, { fs: 10, fill: '#8b949e' })}`;
-  }
-  if (showLeafMore) {
-    const x = leafX0 + MAX_LEAF * boxStride;
-    const cx = x + SW/2;
-    s += `
-  ${rect(x, LEAF_Y, SW, SH, 6, '#161b22', 'rgba(63,185,80,0.35)')}
-  ${text(cx, LEAF_Y + 26, '···', { fs: 20, fill: '#3fb950' })}
-  ${text(cx, LEAF_Y + 46, `+${d.leafCount - MAX_LEAF} more`, { fs: 9, fill: '#8b949e' })}`;
-  }
-
-  // Spine lines from fabric top down to spine box bottoms
-  for (let i = 0; i < Math.min(MAX_SPINE, spineCenters.length); i++) {
-    s += line(spineCenters[i], SPINE_Y + SH, spineCenters[i], fabTop, '#58a6ff', 1, '4,3', 0.5);
-  }
-
-  // Summary bar
-  const sumY = H + 14;
+  // ── Summary bar ──
+  const sumY = H - 36;
   s += `
-  <rect x="${PAD}" y="${sumY}" width="${W - PAD*2}" height="28" fill="rgba(88,166,255,0.08)" rx="6"/>
-  ${text(W/2, sumY + 19,
-    `${d.totalServerPorts.toLocaleString()} total ${d.portSpeed}G server ports  ·  ${fmt(d.totalBandwidthGbps)} aggregate  ·  ${d.spineCount} spine + ${d.leafCount} leaf = ${d.totalSwitches} switches`,
-    { fs: 12, fill: '#58a6ff' })}
-  ${d.portSpeed === 400 ? text(W/2, sumY + 45,
-    '32 physical ports/leaf broken out to 2×400G for servers  ·  32 physical ports at 800G for spine uplinks',
-    { fs: 10, fill: '#8b949e' }) : ''}
+  <rect x="${PAD_L}" y="${sumY}" width="${W - PAD_L - PAD_R}" height="26" fill="rgba(88,166,255,0.08)" rx="5"/>
+  ${text(W/2, sumY + 17,
+    `${d.totalServerPorts.toLocaleString()} × ${d.portSpeed}G server ports  ·  ${fmt(d.totalBandwidthGbps)} aggregate  ·  each spine uses ${d.portsUsedPerSpine}/${SWITCH_PORTS} ports`,
+    { fs: 11, fill: '#58a6ff' })}
 `;
 
   s += '</svg>';
