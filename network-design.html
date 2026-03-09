@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Network Design Tool — 800G Fat-Tree Calculator</title>
+  <style>
+    :root {
+      --bg:        #0d1117;
+      --surface:   #161b22;
+      --surface2:  #1c2128;
+      --border:    #30363d;
+      --spine:     #f78166;
+      --leaf:      #3fb950;
+      --link:      #58a6ff;
+      --server:    #d2a8ff;
+      --muted:     #8b949e;
+      --text:      #c9d1d9;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 2rem 1.5rem 4rem;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 2rem;
+    }
+    header h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, var(--link), var(--leaf));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: .4rem;
+    }
+    header p { color: var(--muted); font-size: .9rem; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+      max-width: 1100px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    .card h2 {
+      font-size: .75rem;
+      font-weight: 700;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--link);
+      margin-bottom: 1rem;
+    }
+
+    /* ── Input ── */
+    .input-row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end; }
+    .field { display: flex; flex-direction: column; gap: .35rem; }
+    .field label { font-size: .8rem; color: var(--muted); }
+    input[type="number"], select {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: .5rem .75rem;
+      border-radius: 6px;
+      font-size: 1rem;
+      outline: none;
+      transition: border-color .15s;
+    }
+    input[type="number"] { width: 170px; }
+    input[type="number"]:focus, select:focus { border-color: var(--link); }
+    button {
+      background: var(--link);
+      color: #0d1117;
+      border: none;
+      padding: .5rem 1.5rem;
+      border-radius: 6px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity .15s;
+    }
+    button:hover { opacity: .85; }
+
+    /* ── Design option cards ── */
+    .designs-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1rem;
+    }
+    .design-option {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1.25rem;
+      cursor: pointer;
+      transition: border-color .15s;
+    }
+    .design-option:hover { border-color: var(--link); }
+    .design-option.active { border-color: var(--link); }
+    .design-option h3 {
+      font-size: .95rem;
+      font-weight: 700;
+      margin-bottom: .75rem;
+      display: flex;
+      align-items: center;
+      gap: .4rem;
+    }
+    .badge {
+      font-size: .65rem;
+      font-weight: 700;
+      padding: .15rem .45rem;
+      border-radius: 4px;
+      letter-spacing: .04em;
+    }
+    .badge-green { background: rgba(63,185,80,.2); color: var(--leaf); }
+    .badge-blue  { background: rgba(88,166,255,.2); color: var(--link); }
+
+    .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+    .stat {
+      background: var(--surface);
+      border-radius: 6px;
+      padding: .5rem .65rem;
+    }
+    .stat-label { font-size: .7rem; color: var(--muted); margin-bottom: .15rem; }
+    .stat-value { font-size: 1.05rem; font-weight: 700; color: var(--leaf); }
+
+    /* ── Tabs ── */
+    .tabs { display: flex; gap: .5rem; margin-bottom: 1rem; }
+    .tab {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: .35rem .9rem;
+      border-radius: 6px;
+      font-size: .85rem;
+      cursor: pointer;
+      transition: all .15s;
+    }
+    .tab.active { background: var(--link); color: #0d1117; border-color: var(--link); font-weight: 700; }
+
+    /* ── Diagram ── */
+    .diagram-scroll { overflow-x: auto; padding: .5rem 0; }
+    svg { display: block; }
+
+    /* ── Warning ── */
+    .warning {
+      background: rgba(247,129,102,.1);
+      border: 1px solid rgba(247,129,102,.35);
+      border-radius: 6px;
+      padding: .75rem 1rem;
+      color: var(--spine);
+      font-size: .9rem;
+    }
+
+    /* ── Empty state ── */
+    #empty-state {
+      text-align: center;
+      color: var(--muted);
+      padding: 3rem 1rem;
+      max-width: 600px;
+      margin: 0 auto;
+    }
+    #empty-state .icon { font-size: 3rem; margin-bottom: 1rem; }
+    #empty-state p { line-height: 1.6; }
+
+    /* ── Legend ── */
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      margin-top: .75rem;
+      padding-top: .75rem;
+      border-top: 1px solid var(--border);
+      font-size: .8rem;
+    }
+    .legend-item { display: flex; align-items: center; gap: .4rem; color: var(--muted); }
+    .legend-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+
+    #results { display: none; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Network Design Tool</h1>
+  <p>800G Fat-Tree &nbsp;·&nbsp; Non-Blocking &nbsp;·&nbsp; 64-Port Switches &nbsp;·&nbsp; Spine/Leaf &amp; 2-Switch</p>
+</header>
+
+<!-- Input -->
+<div class="card">
+  <h2>Server Requirements</h2>
+  <div class="input-row">
+    <div class="field">
+      <label>Number of server ports</label>
+      <input type="number" id="portCount" min="1" max="4096" placeholder="e.g. 128">
+    </div>
+    <div class="field">
+      <label>Port speed per server</label>
+      <select id="portSpeed">
+        <option value="800">800G</option>
+        <option value="400">400G</option>
+      </select>
+    </div>
+    <button onclick="design()">Design Network</button>
+  </div>
+</div>
+
+<!-- Empty state -->
+<div id="empty-state">
+  <div class="icon">&#9741;</div>
+  <p>Enter the number of server ports above and click <strong>Design Network</strong>.<br>
+     The tool will calculate the required switches and display the topology.</p>
+  <br>
+  <p style="font-size:.8rem">
+    <strong style="color:var(--text)">Assumptions:</strong> 64-port switches · 800G per port · 2×400G breakout available ·
+    Fat-tree non-blocking (1:1 oversubscription) · 32 downlinks + 32 uplinks per leaf
+  </p>
+</div>
+
+<!-- Results -->
+<div id="results">
+  <div class="card">
+    <h2>Design Options</h2>
+    <div class="designs-grid" id="design-cards"></div>
+  </div>
+
+  <div class="card">
+    <h2>Topology Diagram</h2>
+    <div class="tabs" id="tabs"></div>
+    <div class="diagram-scroll">
+      <div id="diagram"></div>
+    </div>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-dot" style="background:var(--spine)"></div> Spine switch (800G fabric)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--leaf)"></div> Leaf switch</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--link)"></div> Inter-switch links (800G)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--server)"></div> Server connections</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  Constants
+// ═══════════════════════════════════════════════════════
+const SWITCH_PORTS       = 64;  // physical ports per switch
+const LEAF_DOWNLINKS_800 = 32;  // server ports per leaf @ 800G
+const LEAF_DOWNLINKS_400 = 64;  // server ports per leaf @ 400G (32 phys broken out to 2×400G)
+const LEAF_UPLINKS       = 32;  // uplink ports per leaf (fixed, for 1:1 non-blocking)
+const MAX_LEAVES         = 64;  // max leaves = SWITCH_PORTS (each spine port connects to one leaf)
+const MAX_SPINE          = 32;  // max spine = LEAF_UPLINKS
+
+// ═══════════════════════════════════════════════════════
+//  Spine count formula
+// ═══════════════════════════════════════════════════════
+// Non-blocking fat-tree requires:
+//   1. Each leaf has exactly LEAF_UPLINKS (32) uplink ports
+//   2. Links per leaf per spine = LEAF_UPLINKS / spineCount  (must be a whole number)
+//      → spineCount must divide 32  → spineCount is a power of 2
+//   3. Each spine must accommodate all leaves:
+//      leafCount × (32 / spineCount) ≤ SWITCH_PORTS (64)
+//      → spineCount ≥ leafCount / 2
+// Result: smallest power-of-2 ≥ ceil(leafCount / 2)
+function calcSpineCount(leafCount) {
+  const minSpines = Math.ceil(leafCount / 2);
+  let s = 1;
+  while (s < minSpines) s *= 2;
+  return Math.min(s, MAX_SPINE);
+}
+
+// ═══════════════════════════════════════════════════════
+//  Calculation
+// ═══════════════════════════════════════════════════════
+function calculate(n, speed) {
+  const downlinksPerLeaf = speed === 800 ? LEAF_DOWNLINKS_800 : LEAF_DOWNLINKS_400;
+  const twoSwitchMax     = downlinksPerLeaf * 2;
+  const spineLeafMax     = downlinksPerLeaf * MAX_LEAVES;
+  const designs = [];
+
+  // ── 2-Switch (no spine) ──
+  // Both leaves connect directly via 32 parallel links (non-blocking: 32×800G each way)
+  if (n <= twoSwitchMax) {
+    designs.push({
+      id: '2-switch',
+      label: '2-Switch (No Spine)',
+      portSpeed: speed,
+      leafCount: 2,
+      spineCount: 0,
+      serverPortsPerLeaf: downlinksPerLeaf,
+      physicalDownlinksPerLeaf: 32,
+      interSwitchLinks: LEAF_UPLINKS,       // 32 direct links between the two leaves
+      linksPerLeafPerSpine: LEAF_UPLINKS,   // all 32 go to the other switch
+      totalSwitches: 2,
+      totalServerPorts: twoSwitchMax,
+      totalBandwidthGbps: twoSwitchMax * speed,
+    });
+  }
+
+  // ── Spine / Leaf ──
+  const leavesNeeded = Math.ceil(n / downlinksPerLeaf);
+  if (leavesNeeded <= MAX_LEAVES) {
+    const spineCount         = calcSpineCount(leavesNeeded);
+    const linksPerLeafPerSpine = LEAF_UPLINKS / spineCount;   // e.g. 32/2=16, 32/4=8 …
+    const portsUsedPerSpine  = leavesNeeded * linksPerLeafPerSpine;
+    designs.push({
+      id: 'spine-leaf',
+      label: 'Spine / Leaf',
+      portSpeed: speed,
+      leafCount: leavesNeeded,
+      spineCount,
+      serverPortsPerLeaf: downlinksPerLeaf,
+      physicalDownlinksPerLeaf: 32,
+      interSwitchLinks: LEAF_UPLINKS,       // always 32 uplinks per leaf
+      linksPerLeafPerSpine,                 // parallel links from each leaf to each spine
+      portsUsedPerSpine,                    // ports occupied on each spine switch
+      totalSwitches: leavesNeeded + spineCount,
+      totalServerPorts: leavesNeeded * downlinksPerLeaf,
+      totalBandwidthGbps: leavesNeeded * downlinksPerLeaf * speed,
+    });
+  } else {
+    designs.push({ id: 'overflow', maxPorts: spineLeafMax, speed });
+  }
+
+  return designs;
+}
+
+// ═══════════════════════════════════════════════════════
+//  UI
+// ═══════════════════════════════════════════════════════
+let currentDesigns = [];
+let activeTab = 0;
+
+function design() {
+  const n     = parseInt(document.getElementById('portCount').value, 10);
+  const speed = parseInt(document.getElementById('portSpeed').value, 10);
+  if (!n || n < 1) { alert('Enter a valid number of server ports.'); return; }
+
+  currentDesigns = calculate(n, speed);
+  renderDesigns(n, speed);
+  document.getElementById('results').style.display = 'block';
+  document.getElementById('empty-state').style.display = 'none';
+}
+
+function fmt(gbps) {
+  return gbps >= 1000 ? (gbps / 1000).toFixed(1) + ' Tbps' : gbps + ' Gbps';
+}
+
+function renderDesigns(n, speed) {
+  const cardsEl  = document.getElementById('design-cards');
+  const tabsEl   = document.getElementById('tabs');
+  cardsEl.innerHTML = '';
+  tabsEl.innerHTML  = '';
+
+  const valid    = currentDesigns.filter(d => d.id !== 'overflow');
+  const overflow = currentDesigns.find(d => d.id === 'overflow');
+
+  if (overflow) {
+    cardsEl.innerHTML = `<div class="warning"><strong>Exceeds maximum capacity.</strong>
+      Maximum: ${overflow.maxPorts.toLocaleString()} × ${overflow.speed}G server ports
+      (${MAX_LEAVES} leaf switches × ${speed === 800 ? LEAF_DOWNLINKS_800 : LEAF_DOWNLINKS_400} ports/leaf).
+      Consider a multi-pod or multi-fabric architecture.</div>`;
+    if (!valid.length) return;
+  }
+
+  valid.forEach((d, i) => {
+    // Stat card
+    const card = document.createElement('div');
+    card.className = 'design-option' + (i === 0 ? ' active' : '');
+    card.onclick   = () => showTab(i);
+    const badge    = d.id === '2-switch'
+      ? '<span class="badge badge-green">Simple</span>'
+      : '<span class="badge badge-blue">Scalable</span>';
+
+    const spineRow = d.spineCount > 0
+      ? `<div class="stat"><div class="stat-label">Spine Switches</div>
+           <div class="stat-value">${d.spineCount}</div></div>
+         <div class="stat"><div class="stat-label">Links/Leaf/Spine</div>
+           <div class="stat-value">${d.linksPerLeafPerSpine} × 800G</div></div>` : '';
+
+    const phys400note = d.portSpeed === 400
+      ? `<div class="stat"><div class="stat-label">Physical Downlinks</div>
+           <div class="stat-value">32 × 800G (÷2)</div></div>` : '';
+
+    card.innerHTML = `
+      <h3>${d.label} ${badge}</h3>
+      <div class="stat-grid">
+        <div class="stat"><div class="stat-label">Total Switches</div>
+          <div class="stat-value">${d.totalSwitches}</div></div>
+        <div class="stat"><div class="stat-label">Leaf Switches</div>
+          <div class="stat-value">${d.leafCount}</div></div>
+        ${spineRow}
+        <div class="stat"><div class="stat-label">Server Ports/Leaf</div>
+          <div class="stat-value">${d.serverPortsPerLeaf} × ${d.portSpeed}G</div></div>
+        ${phys400note}
+        <div class="stat"><div class="stat-label">Total Server Ports</div>
+          <div class="stat-value">${d.totalServerPorts}</div></div>
+        <div class="stat"><div class="stat-label">Aggregate Bandwidth</div>
+          <div class="stat-value">${fmt(d.totalBandwidthGbps)}</div></div>
+        <div class="stat"><div class="stat-label">Oversubscription</div>
+          <div class="stat-value" style="color:var(--leaf)">1:1</div></div>
+        <div class="stat"><div class="stat-label">Ports Requested</div>
+          <div class="stat-value" style="color:var(--text)">${n}</div></div>
+      </div>`;
+    cardsEl.appendChild(card);
+
+    // Tab
+    const tab = document.createElement('button');
+    tab.className = 'tab' + (i === 0 ? ' active' : '');
+    tab.textContent = d.label;
+    tab.onclick = () => showTab(i);
+    tabsEl.appendChild(tab);
+  });
+
+  activeTab = 0;
+  if (valid.length) renderDiagram(valid[0]);
+}
+
+function showTab(i) {
+  const valid = currentDesigns.filter(d => d.id !== 'overflow');
+  activeTab   = i;
+  document.querySelectorAll('.tab').forEach((t, j)         => t.classList.toggle('active', j === i));
+  document.querySelectorAll('.design-option').forEach((c, j) => c.classList.toggle('active', j === i));
+  renderDiagram(valid[i]);
+}
+
+// ═══════════════════════════════════════════════════════
+//  SVG helpers
+// ═══════════════════════════════════════════════════════
+function rect(x, y, w, h, rx, fill, stroke, extra = '') {
+  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="1.5" ${extra}/>`;
+}
+function text(x, y, t, { fs = 12, fill = '#c9d1d9', anchor = 'middle', weight = 'normal', dy = 0, opacity = 1 } = {}) {
+  return `<text x="${x}" y="${y}" dy="${dy}" text-anchor="${anchor}" font-size="${fs}" fill="${fill}"
+    font-weight="${weight}" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif" opacity="${opacity}">${t}</text>`;
+}
+function line(x1, y1, x2, y2, stroke, sw = 1.5, dash = '', opacity = 1) {
+  return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="${sw}"
+    ${dash ? `stroke-dasharray="${dash}"` : ''} opacity="${opacity}"/>`;
+}
+
+// ═══════════════════════════════════════════════════════
+//  Diagram routing
+// ═══════════════════════════════════════════════════════
+function renderDiagram(d) {
+  document.getElementById('diagram').innerHTML =
+    d.id === '2-switch' ? draw2Switch(d) : drawSpineLeaf(d);
+}
+
+// ═══════════════════════════════════════════════════════
+//  2-Switch diagram
+// ═══════════════════════════════════════════════════════
+function draw2Switch(d) {
+  const W = 800, H = 480;
+  const SW = 200, SH = 72;   // switch box size
+  const s1x = 80, s2x = W - 80 - SW;
+  const sy   = 190;
+  const srvY = sy + SH + 100;
+  const srvW = SW, srvH = 44;
+
+  const midX = (s1x + SW + s2x) / 2;
+
+  let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+  <rect width="${W}" height="${H}" fill="#0d1117" rx="8"/>
+
+  ${text(W/2, 32, '2-Switch — Non-Blocking Fabric', { fs: 16, weight: '700', fill: '#58a6ff' })}
+  ${text(W/2, 52, `${d.portSpeed}G server ports  ·  32 × 800G inter-switch links  ·  1:1 oversubscription  ·  2 switches`, { fs: 11, fill: '#8b949e' })}
+
+  <!-- Inter-switch connection band -->
+  <rect x="${s1x + SW}" y="${sy + 10}" width="${s2x - s1x - SW}" height="${SH - 20}"
+        fill="rgba(88,166,255,0.07)" rx="0"/>
+  ${line(s1x + SW, sy + 20, s2x, sy + 20, '#58a6ff', 1.2, '', 0.45)}
+  ${line(s1x + SW, sy + SH/2, s2x, sy + SH/2, '#58a6ff', 2, '', 0.75)}
+  ${line(s1x + SW, sy + SH - 20, s2x, sy + SH - 20, '#58a6ff', 1.2, '', 0.45)}
+  ${text(midX, sy + SH/2 - 10, '32 × 800G inter-switch links', { fs: 11, fill: '#58a6ff', weight: '600' })}
+  ${text(midX, sy + SH/2 + 8, '25.6 Tbps non-blocking', { fs: 10, fill: '#8b949e' })}
+
+  <!-- Leaf Switch 1 -->
+  ${rect(s1x, sy, SW, SH, 7, '#161b22', '#3fb950')}
+  ${text(s1x + SW/2, sy + 20, 'Leaf Switch 1', { fs: 14, weight: '700', fill: '#3fb950' })}
+  ${text(s1x + SW/2, sy + 38, '64-port  ·  800G/port', { fs: 10, fill: '#8b949e' })}
+  ${text(s1x + SW/2, sy + 56, `↓ ${d.serverPortsPerLeaf}×${d.portSpeed}G  ↔ 32×800G`, { fs: 11, fill: '#c9d1d9' })}
+
+  <!-- Leaf Switch 2 -->
+  ${rect(s2x, sy, SW, SH, 7, '#161b22', '#3fb950')}
+  ${text(s2x + SW/2, sy + 20, 'Leaf Switch 2', { fs: 14, weight: '700', fill: '#3fb950' })}
+  ${text(s2x + SW/2, sy + 38, '64-port  ·  800G/port', { fs: 10, fill: '#8b949e' })}
+  ${text(s2x + SW/2, sy + 56, `↓ ${d.serverPortsPerLeaf}×${d.portSpeed}G  ↔ 32×800G`, { fs: 11, fill: '#c9d1d9' })}
+
+  <!-- Server blocks -->
+  ${line(s1x + SW/2, sy + SH, s1x + SW/2, srvY, '#3fb950', 1.5, '5,4', 0.6)}
+  ${rect(s1x, srvY, srvW, srvH, 6, 'rgba(210,168,255,0.1)', '#d2a8ff')}
+  ${text(s1x + srvW/2, srvY + 17, `${d.serverPortsPerLeaf} × ${d.portSpeed}G`, { fs: 13, weight: '700', fill: '#d2a8ff' })}
+  ${text(s1x + srvW/2, srvY + 34, 'Server Connections', { fs: 10, fill: '#8b949e' })}
+
+  ${line(s2x + SW/2, sy + SH, s2x + SW/2, srvY, '#3fb950', 1.5, '5,4', 0.6)}
+  ${rect(s2x, srvY, srvW, srvH, 6, 'rgba(210,168,255,0.1)', '#d2a8ff')}
+  ${text(s2x + srvW/2, srvY + 17, `${d.serverPortsPerLeaf} × ${d.portSpeed}G`, { fs: 13, weight: '700', fill: '#d2a8ff' })}
+  ${text(s2x + srvW/2, srvY + 34, 'Server Connections', { fs: 10, fill: '#8b949e' })}
+
+  <!-- Summary -->
+  ${text(W/2, srvY + srvH + 32,
+    `Total: ${d.totalServerPorts} × ${d.portSpeed}G server ports  ·  ${fmt(d.totalBandwidthGbps)} aggregate  ·  2 switches`,
+    { fs: 12, fill: '#8b949e' })}
+
+  ${d.portSpeed === 400 ? text(W/2, srvY + srvH + 50,
+    '32 physical ports per switch broken out to 2×400G for servers  ·  32 physical ports at 800G for inter-switch',
+    { fs: 10, fill: '#8b949e', opacity: 0.8 }) : ''}
+</svg>`;
+  return s;
+}
+
+// ═══════════════════════════════════════════════════════
+//  Spine/Leaf diagram
+// ═══════════════════════════════════════════════════════
+function drawSpineLeaf(d) {
+  // How many boxes to actually render
+  const MAX_SPINE = Math.min(d.spineCount, 10);
+  const MAX_LEAF  = Math.min(d.leafCount,  10);
+  const showSpineMore = d.spineCount > MAX_SPINE;
+  const showLeafMore  = d.leafCount  > MAX_LEAF;
+
+  const spineBoxes = MAX_SPINE + (showSpineMore ? 1 : 0);
+  const leafBoxes  = MAX_LEAF  + (showLeafMore  ? 1 : 0);
+  const visBoxes   = Math.max(spineBoxes, leafBoxes);
+
+  const SW = 72, SH = 58, HGAP = 14;
+  const PAD = 50;
+  const boxStride = SW + HGAP;
+
+  const W = Math.max(860, PAD * 2 + visBoxes * boxStride - HGAP + PAD);
+  const SPINE_Y  = 80;
+  const LEAF_Y   = SPINE_Y + SH + 130;
+  const SERVER_Y = LEAF_Y  + SH + 80;
+  const H        = SERVER_Y + 70;
+
+  // Row x offsets to center each row
+  const spineRowW = spineBoxes * boxStride - HGAP;
+  const leafRowW  = leafBoxes  * boxStride - HGAP;
+  const spineX0   = (W - spineRowW) / 2;
+  const leafX0    = (W - leafRowW)  / 2;
+
+  // Fabric region
+  const fabTop    = SPINE_Y + SH + 6;
+  const fabBot    = LEAF_Y - 6;
+  const fabLeft   = Math.min(spineX0, leafX0) - 12;
+  const fabRight  = Math.max(spineX0 + spineRowW, leafX0 + leafRowW) + 12;
+
+  let s = `<svg width="${W}" height="${H + 50}" viewBox="0 0 ${W} ${H + 50}" xmlns="http://www.w3.org/2000/svg">
+  <rect width="${W}" height="${H + 50}" fill="#0d1117" rx="8"/>
+
+  ${text(W/2, 28, 'Spine / Leaf — Non-Blocking Fat-Tree', { fs: 16, weight: '700', fill: '#58a6ff' })}
+  ${text(W/2, 48, `${d.spineCount} spine  ·  ${d.leafCount} leaf  ·  ${d.totalSwitches} total switches  ·  ${d.portSpeed}G server ports  ·  1:1 oversubscription`, { fs: 11, fill: '#8b949e' })}
+
+  <!-- Tier labels -->
+  ${text(16, SPINE_Y + SH/2 + 5, 'SPINE', { fs: 9, fill: '#f78166', weight: '700', anchor: 'start' })}
+  ${text(16, LEAF_Y  + SH/2 + 5, 'LEAF',  { fs: 9, fill: '#3fb950', weight: '700', anchor: 'start' })}
+  ${text(16, SERVER_Y + 22, 'SERVERS', { fs: 9, fill: '#d2a8ff', weight: '700', anchor: 'start' })}
+
+  <!-- Fabric region -->
+  <rect x="${fabLeft}" y="${fabTop}" width="${fabRight - fabLeft}" height="${fabBot - fabTop}"
+        fill="rgba(88,166,255,0.05)" stroke="rgba(88,166,255,0.15)" stroke-width="1" rx="6"/>
+  ${text(W/2, fabTop + (fabBot - fabTop)/2 - 2,
+    `Full-mesh: each leaf → all ${d.spineCount} spine  ·  ${d.linksPerLeafPerSpine}×800G per leaf-spine pair  ·  ${d.interSwitchLinks}×800G total uplinks/leaf`,
+    { fs: 11, fill: 'rgba(88,166,255,0.65)', weight: '600' })}
+  ${text(W/2, fabTop + (fabBot - fabTop)/2 + 16,
+    `Each spine: ${d.portsUsedPerSpine} of 64 ports used  (${d.leafCount} leaves × ${d.linksPerLeafPerSpine} links)`,
+    { fs: 10, fill: 'rgba(88,166,255,0.45)' })}
+`;
+
+  // ── Spine switches ──
+  const spineCenters = [];
+  for (let i = 0; i < MAX_SPINE; i++) {
+    const x = spineX0 + i * boxStride;
+    const cx = x + SW/2;
+    spineCenters.push(cx);
+    s += `
+  ${rect(x, SPINE_Y, SW, SH, 6, '#161b22', '#f78166')}
+  ${text(cx, SPINE_Y + 18, `S${i+1}`, { fs: 13, weight: '700', fill: '#f78166' })}
+  ${text(cx, SPINE_Y + 33, '64p · 800G', { fs: 9, fill: '#8b949e' })}
+  ${text(cx, SPINE_Y + 48, `${d.portsUsedPerSpine}/${SWITCH_PORTS}p used`, { fs: 9, fill: '#c9d1d9' })}`;
+  }
+  if (showSpineMore) {
+    const x = spineX0 + MAX_SPINE * boxStride;
+    spineCenters.push(x + SW/2);
+    s += `
+  ${rect(x, SPINE_Y, SW, SH, 6, '#161b22', 'rgba(247,129,102,0.35)')}
+  ${text(x + SW/2, SPINE_Y + 26, '···', { fs: 20, fill: '#f78166' })}
+  ${text(x + SW/2, SPINE_Y + 46, `+${d.spineCount - MAX_SPINE} more`, { fs: 9, fill: '#8b949e' })}`;
+  }
+
+  // ── Leaf switches + server blocks ──
+  const leafCenters = [];
+  for (let i = 0; i < MAX_LEAF; i++) {
+    const x = leafX0 + i * boxStride;
+    const cx = x + SW/2;
+    leafCenters.push(cx);
+
+    // Uplink: one line from leaf center to fabric top (representing full-mesh)
+    s += line(cx, LEAF_Y, cx, fabBot, '#58a6ff', 1, '4,3', 0.5);
+
+    s += `
+  ${rect(x, LEAF_Y, SW, SH, 6, '#161b22', '#3fb950')}
+  ${text(cx, LEAF_Y + 18, `L${i+1}`, { fs: 13, weight: '700', fill: '#3fb950' })}
+  ${text(cx, LEAF_Y + 33, '64p · 800G', { fs: 9, fill: '#8b949e' })}
+  ${text(cx, LEAF_Y + 48, `↓${d.serverPortsPerLeaf}p`, { fs: 9, fill: '#c9d1d9' })}`;
+
+    // Server block
+    const srvBoxW = SW, srvBoxH = 38;
+    s += `
+  ${line(cx, LEAF_Y + SH, cx, SERVER_Y, '#3fb950', 1.5, '4,3', 0.55)}
+  ${rect(x, SERVER_Y, srvBoxW, srvBoxH, 5, 'rgba(210,168,255,0.1)', 'rgba(210,168,255,0.5)')}
+  ${text(cx, SERVER_Y + 16, `${d.serverPortsPerLeaf}×`, { fs: 12, weight: '700', fill: '#d2a8ff' })}
+  ${text(cx, SERVER_Y + 31, `${d.portSpeed}G`, { fs: 10, fill: '#8b949e' })}`;
+  }
+  if (showLeafMore) {
+    const x = leafX0 + MAX_LEAF * boxStride;
+    const cx = x + SW/2;
+    s += `
+  ${rect(x, LEAF_Y, SW, SH, 6, '#161b22', 'rgba(63,185,80,0.35)')}
+  ${text(cx, LEAF_Y + 26, '···', { fs: 20, fill: '#3fb950' })}
+  ${text(cx, LEAF_Y + 46, `+${d.leafCount - MAX_LEAF} more`, { fs: 9, fill: '#8b949e' })}`;
+  }
+
+  // Spine lines from fabric top down to spine box bottoms
+  for (let i = 0; i < Math.min(MAX_SPINE, spineCenters.length); i++) {
+    s += line(spineCenters[i], SPINE_Y + SH, spineCenters[i], fabTop, '#58a6ff', 1, '4,3', 0.5);
+  }
+
+  // Summary bar
+  const sumY = H + 14;
+  s += `
+  <rect x="${PAD}" y="${sumY}" width="${W - PAD*2}" height="28" fill="rgba(88,166,255,0.08)" rx="6"/>
+  ${text(W/2, sumY + 19,
+    `${d.totalServerPorts.toLocaleString()} total ${d.portSpeed}G server ports  ·  ${fmt(d.totalBandwidthGbps)} aggregate  ·  ${d.spineCount} spine + ${d.leafCount} leaf = ${d.totalSwitches} switches`,
+    { fs: 12, fill: '#58a6ff' })}
+  ${d.portSpeed === 400 ? text(W/2, sumY + 45,
+    '32 physical ports/leaf broken out to 2×400G for servers  ·  32 physical ports at 800G for spine uplinks',
+    { fs: 10, fill: '#8b949e' }) : ''}
+`;
+
+  s += '</svg>';
+  return s;
+}
+
+// ── Enter key shortcut ──
+document.getElementById('portCount').addEventListener('keydown', e => { if (e.key === 'Enter') design(); });
+</script>
+</body>
+</html>
