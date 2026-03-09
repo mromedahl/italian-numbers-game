@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Network Design Tool — 800G Fat-Tree Calculator</title>
+  <title>Network Design Tool — 800G &amp; 400G Fat-Tree Calculator</title>
   <style>
     :root {
       --bg:        #0d1117;
@@ -121,8 +121,9 @@
       border-radius: 4px;
       letter-spacing: .04em;
     }
-    .badge-green { background: rgba(63,185,80,.2); color: var(--leaf); }
-    .badge-blue  { background: rgba(88,166,255,.2); color: var(--link); }
+    .badge-green  { background: rgba(63,185,80,.2);  color: var(--leaf); }
+    .badge-blue   { background: rgba(88,166,255,.2); color: var(--link); }
+    .badge-orange { background: rgba(247,129,102,.2); color: var(--spine); }
 
     .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
     .stat {
@@ -134,7 +135,7 @@
     .stat-value { font-size: 1.05rem; font-weight: 700; color: var(--leaf); }
 
     /* ── Tabs ── */
-    .tabs { display: flex; gap: .5rem; margin-bottom: 1rem; }
+    .tabs { display: flex; gap: .5rem; margin-bottom: 1rem; flex-wrap: wrap; }
     .tab {
       background: var(--bg);
       border: 1px solid var(--border);
@@ -192,7 +193,7 @@
 
 <header>
   <h1>Network Design Tool</h1>
-  <p>800G Fat-Tree &nbsp;·&nbsp; Non-Blocking &nbsp;·&nbsp; 64-Port Switches &nbsp;·&nbsp; Spine/Leaf &amp; 2-Switch</p>
+  <p>Fat-Tree · Non-Blocking · 64-Port Switches · 800G &amp; 400G Fabric · Spine/Leaf &amp; 2-Switch</p>
 </header>
 
 <!-- Input -->
@@ -201,7 +202,7 @@
   <div class="input-row">
     <div class="field">
       <label>Number of server ports</label>
-      <input type="number" id="portCount" min="1" max="4096" placeholder="e.g. 128">
+      <input type="number" id="portCount" min="1" max="8192" placeholder="e.g. 128">
     </div>
     <div class="field">
       <label>Port speed per server</label>
@@ -221,8 +222,10 @@
      The tool will calculate the required switches and display the topology.</p>
   <br>
   <p style="font-size:.8rem">
-    <strong style="color:var(--text)">Assumptions:</strong> 64-port switches · 800G per port · 2×400G breakout available ·
-    Fat-tree non-blocking (1:1 oversubscription) · 32 downlinks + 32 uplinks per leaf
+    <strong style="color:var(--text)">Assumptions:</strong> 64-port switches · 800G per port ·
+    2×400G breakout available on all ports · Fat-tree non-blocking (1:1 oversubscription)<br>
+    800G fabric: 32 down + 32 up per leaf · up to 64 leaves, 32 spines, 4096 servers<br>
+    400G fabric: 64 down + 64 up per leaf (full breakout) · up to 128 leaves, 64 spines, 8192 servers
   </p>
 </div>
 
@@ -240,9 +243,9 @@
       <div id="diagram"></div>
     </div>
     <div class="legend">
-      <div class="legend-item"><div class="legend-dot" style="background:var(--spine)"></div> Spine switch (800G fabric)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--spine)"></div> Spine switch</div>
       <div class="legend-item"><div class="legend-dot" style="background:var(--leaf)"></div> Leaf switch</div>
-      <div class="legend-item"><div class="legend-dot" style="background:var(--link)"></div> Inter-switch links (800G)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--link)"></div> Inter-switch links</div>
       <div class="legend-item"><div class="legend-dot" style="background:var(--server)"></div> Server connections</div>
     </div>
   </div>
@@ -252,29 +255,30 @@
 // ═══════════════════════════════════════════════════════
 //  Constants
 // ═══════════════════════════════════════════════════════
-const SWITCH_PORTS       = 64;  // physical ports per switch
-const LEAF_DOWNLINKS_800 = 32;  // server ports per leaf @ 800G
-const LEAF_DOWNLINKS_400 = 64;  // server ports per leaf @ 400G (32 phys broken out to 2×400G)
-const LEAF_UPLINKS       = 32;  // uplink ports per leaf (fixed, for 1:1 non-blocking)
-const MAX_LEAVES         = 64;  // max leaves = SWITCH_PORTS (each spine port connects to one leaf)
-const MAX_SPINE          = 32;  // max spine = LEAF_UPLINKS
+const SWITCH_PORTS       = 64;   // physical ports per switch
+const LEAF_DOWNLINKS_800 = 32;   // server ports per leaf @ 800G  (32 phys)
+const LEAF_DOWNLINKS_400 = 64;   // server ports per leaf @ 400G  (32 phys × 2 breakout)
+const LEAF_UPLINKS_800   = 32;   // uplinks per leaf, 800G fabric (32 phys × 800G)
+const LEAF_UPLINKS_400   = 64;   // uplinks per leaf, 400G fabric (32 phys × 2 breakout)
+const MAX_LEAVES_STD     = 64;   // max leaves, 800G fabric  (each spine has 64 × 800G ports)
+const MAX_LEAVES_400FB   = 128;  // max leaves, 400G fabric  (each spine has 128 × 400G ports)
+const MAX_SPINE_STD      = 32;   // max spines, 800G fabric  (= LEAF_UPLINKS_800)
+const MAX_SPINE_400FB    = 64;   // max spines, 400G fabric  (= LEAF_UPLINKS_400)
 
 // ═══════════════════════════════════════════════════════
 //  Spine count formula
 // ═══════════════════════════════════════════════════════
 // Non-blocking fat-tree requires:
-//   1. Each leaf has exactly LEAF_UPLINKS (32) uplink ports
-//   2. Links per leaf per spine = LEAF_UPLINKS / spineCount  (must be a whole number)
-//      → spineCount must divide 32  → spineCount is a power of 2
-//   3. Each spine must accommodate all leaves:
-//      leafCount × (32 / spineCount) ≤ SWITCH_PORTS (64)
-//      → spineCount ≥ leafCount / 2
-// Result: smallest power-of-2 ≥ ceil(leafCount / 2)
-function calcSpineCount(leafCount) {
+//   linksPerLeafPerSpine = leafUplinks / spineCount  (must be a whole number)
+//   → spineCount must divide leafUplinks → power of 2
+//   leafCount × linksPerLeafPerSpine ≤ spinePortsTotal
+//   → spineCount ≥ leafCount / 2
+// Result: smallest power-of-2 ≥ ceil(leafCount / 2), capped at maxSpine
+function calcSpineCount(leafCount, maxSpine) {
   const minSpines = Math.ceil(leafCount / 2);
   let s = 1;
   while (s < minSpines) s *= 2;
-  return Math.min(s, MAX_SPINE);
+  return Math.min(s, maxSpine);
 }
 
 // ═══════════════════════════════════════════════════════
@@ -282,52 +286,91 @@ function calcSpineCount(leafCount) {
 // ═══════════════════════════════════════════════════════
 function calculate(n, speed) {
   const downlinksPerLeaf = speed === 800 ? LEAF_DOWNLINKS_800 : LEAF_DOWNLINKS_400;
-  const twoSwitchMax     = downlinksPerLeaf * 2;
-  const spineLeafMax     = downlinksPerLeaf * MAX_LEAVES;
   const designs = [];
 
   // ── 2-Switch (no spine) ──
-  // Both leaves connect directly via 32 parallel links (non-blocking: 32×800G each way)
+  const isl800 = speed === 800 ? LEAF_UPLINKS_800 : LEAF_UPLINKS_800; // 32 × 800G between the two leaves
+  const twoSwitchMax = downlinksPerLeaf * 2;
   if (n <= twoSwitchMax) {
     designs.push({
       id: '2-switch',
       label: '2-Switch (No Spine)',
       portSpeed: speed,
+      fabricSpeed: 800,
       leafCount: 2,
       spineCount: 0,
       serverPortsPerLeaf: downlinksPerLeaf,
       physicalDownlinksPerLeaf: 32,
-      interSwitchLinks: LEAF_UPLINKS,       // 32 direct links between the two leaves
-      linksPerLeafPerSpine: LEAF_UPLINKS,   // all 32 go to the other switch
+      interSwitchLinks: LEAF_UPLINKS_800,
+      interSwitchLinkSpeed: 800,
+      linksPerLeafPerSpine: LEAF_UPLINKS_800,
       totalSwitches: 2,
       totalServerPorts: twoSwitchMax,
       totalBandwidthGbps: twoSwitchMax * speed,
     });
   }
 
-  // ── Spine / Leaf ──
   const leavesNeeded = Math.ceil(n / downlinksPerLeaf);
-  if (leavesNeeded <= MAX_LEAVES) {
-    const spineCount         = calcSpineCount(leavesNeeded);
-    const linksPerLeafPerSpine = LEAF_UPLINKS / spineCount;   // e.g. 32/2=16, 32/4=8 …
-    const portsUsedPerSpine  = leavesNeeded * linksPerLeafPerSpine;
+
+  // ── Spine / Leaf — standard 800G fabric ──
+  if (leavesNeeded <= MAX_LEAVES_STD) {
+    const spineCount           = calcSpineCount(leavesNeeded, MAX_SPINE_STD);
+    const linksPerLeafPerSpine = LEAF_UPLINKS_800 / spineCount;
+    const portsUsedPerSpine    = leavesNeeded * linksPerLeafPerSpine;
     designs.push({
       id: 'spine-leaf',
-      label: 'Spine / Leaf',
+      label: speed === 800 ? 'Spine / Leaf' : 'Spine / Leaf (800G Fabric)',
       portSpeed: speed,
+      fabricSpeed: 800,
       leafCount: leavesNeeded,
       spineCount,
       serverPortsPerLeaf: downlinksPerLeaf,
       physicalDownlinksPerLeaf: 32,
-      interSwitchLinks: LEAF_UPLINKS,       // always 32 uplinks per leaf
-      linksPerLeafPerSpine,                 // parallel links from each leaf to each spine
-      portsUsedPerSpine,                    // ports occupied on each spine switch
+      interSwitchLinks: LEAF_UPLINKS_800,
+      interSwitchLinkSpeed: 800,
+      linksPerLeafPerSpine,
+      portsUsedPerSpine,
+      spinePortsTotal: SWITCH_PORTS,
       totalSwitches: leavesNeeded + spineCount,
       totalServerPorts: leavesNeeded * downlinksPerLeaf,
       totalBandwidthGbps: leavesNeeded * downlinksPerLeaf * speed,
     });
-  } else {
-    designs.push({ id: 'overflow', maxPorts: spineLeafMax, speed });
+  }
+
+  // ── Spine / Leaf — 400G full-breakout fabric (400G servers only) ──
+  if (speed === 400) {
+    const spineLeafMax400 = LEAF_DOWNLINKS_400 * MAX_LEAVES_400FB;  // 8192
+    if (leavesNeeded <= MAX_LEAVES_400FB) {
+      const spineCount           = calcSpineCount(leavesNeeded, MAX_SPINE_400FB);
+      const linksPerLeafPerSpine = LEAF_UPLINKS_400 / spineCount;
+      const portsUsedPerSpine    = leavesNeeded * linksPerLeafPerSpine;  // in 400G units
+      designs.push({
+        id: 'spine-leaf-400fb',
+        label: 'Spine / Leaf (400G Fabric)',
+        portSpeed: 400,
+        fabricSpeed: 400,
+        leafCount: leavesNeeded,
+        spineCount,
+        serverPortsPerLeaf: downlinksPerLeaf,
+        physicalDownlinksPerLeaf: 32,
+        interSwitchLinks: LEAF_UPLINKS_400,
+        interSwitchLinkSpeed: 400,
+        linksPerLeafPerSpine,
+        portsUsedPerSpine,
+        spinePortsTotal: SWITCH_PORTS * 2,  // 128 × 400G ports per spine
+        totalSwitches: leavesNeeded + spineCount,
+        totalServerPorts: leavesNeeded * downlinksPerLeaf,
+        totalBandwidthGbps: leavesNeeded * downlinksPerLeaf * 400,
+      });
+    } else {
+      designs.push({ id: 'overflow', maxPorts: spineLeafMax400, speed });
+    }
+  }
+
+  // Overflow when 800G fabric is the only/best option and it can't fit
+  if (!designs.some(d => d.id === 'spine-leaf' || d.id === 'spine-leaf-400fb' || d.id === 'overflow')) {
+    const spineLeafMaxStd = downlinksPerLeaf * MAX_LEAVES_STD;
+    designs.push({ id: 'overflow', maxPorts: spineLeafMaxStd, speed });
   }
 
   return designs;
@@ -365,29 +408,33 @@ function renderDesigns(n, speed) {
 
   if (overflow) {
     cardsEl.innerHTML = `<div class="warning"><strong>Exceeds maximum capacity.</strong>
-      Maximum: ${overflow.maxPorts.toLocaleString()} × ${overflow.speed}G server ports
-      (${MAX_LEAVES} leaf switches × ${speed === 800 ? LEAF_DOWNLINKS_800 : LEAF_DOWNLINKS_400} ports/leaf).
+      Maximum: ${overflow.maxPorts.toLocaleString()} × ${overflow.speed}G server ports.
       Consider a multi-pod or multi-fabric architecture.</div>`;
     if (!valid.length) return;
   }
 
   valid.forEach((d, i) => {
-    // Stat card
     const card = document.createElement('div');
     card.className = 'design-option' + (i === 0 ? ' active' : '');
     card.onclick   = () => showTab(i);
-    const badge    = d.id === '2-switch'
-      ? '<span class="badge badge-green">Simple</span>'
-      : '<span class="badge badge-blue">Scalable</span>';
+
+    let badge;
+    if (d.id === '2-switch')        badge = '<span class="badge badge-green">Simple</span>';
+    else if (d.id === 'spine-leaf') badge = '<span class="badge badge-blue">Scalable</span>';
+    else                            badge = '<span class="badge badge-orange">Max Scale</span>';
 
     const spineRow = d.spineCount > 0
       ? `<div class="stat"><div class="stat-label">Spine Switches</div>
            <div class="stat-value">${d.spineCount}</div></div>
          <div class="stat"><div class="stat-label">Links/Leaf/Spine</div>
-           <div class="stat-value">${d.linksPerLeafPerSpine} × 800G</div></div>` : '';
+           <div class="stat-value">${d.linksPerLeafPerSpine} × ${d.interSwitchLinkSpeed}G</div></div>` : '';
 
     const phys400note = d.portSpeed === 400
       ? `<div class="stat"><div class="stat-label">Physical Downlinks</div>
+           <div class="stat-value">32 × 800G (÷2)</div></div>` : '';
+
+    const fabricNote = d.id === 'spine-leaf-400fb'
+      ? `<div class="stat"><div class="stat-label">Physical Uplinks</div>
            <div class="stat-value">32 × 800G (÷2)</div></div>` : '';
 
     card.innerHTML = `
@@ -401,8 +448,9 @@ function renderDesigns(n, speed) {
         <div class="stat"><div class="stat-label">Server Ports/Leaf</div>
           <div class="stat-value">${d.serverPortsPerLeaf} × ${d.portSpeed}G</div></div>
         ${phys400note}
+        ${fabricNote}
         <div class="stat"><div class="stat-label">Total Server Ports</div>
-          <div class="stat-value">${d.totalServerPorts}</div></div>
+          <div class="stat-value">${d.totalServerPorts.toLocaleString()}</div></div>
         <div class="stat"><div class="stat-label">Aggregate Bandwidth</div>
           <div class="stat-value">${fmt(d.totalBandwidthGbps)}</div></div>
         <div class="stat"><div class="stat-label">Oversubscription</div>
@@ -412,7 +460,6 @@ function renderDesigns(n, speed) {
       </div>`;
     cardsEl.appendChild(card);
 
-    // Tab
     const tab = document.createElement('button');
     tab.className = 'tab' + (i === 0 ? ' active' : '');
     tab.textContent = d.label;
@@ -427,7 +474,7 @@ function renderDesigns(n, speed) {
 function showTab(i) {
   const valid = currentDesigns.filter(d => d.id !== 'overflow');
   activeTab   = i;
-  document.querySelectorAll('.tab').forEach((t, j)         => t.classList.toggle('active', j === i));
+  document.querySelectorAll('.tab').forEach((t, j)           => t.classList.toggle('active', j === i));
   document.querySelectorAll('.design-option').forEach((c, j) => c.classList.toggle('active', j === i));
   renderDiagram(valid[i]);
 }
@@ -466,9 +513,10 @@ function draw2Switch(d) {
   const srvY = sy + SH + 110;
   const srvW = SW, srvH = 36;
   const midX = (s1x + SW + s2x) / 2;
-  const linkGap = s2x - (s1x + SW);
 
-  // Draw 9 evenly-spaced parallel inter-switch lines
+  const islLabel = `${d.interSwitchLinks} × ${d.interSwitchLinkSpeed}G`;
+  const islBw    = fmt(d.interSwitchLinks * d.interSwitchLinkSpeed);
+
   const N_LINKS = 9;
   let linkLines = '';
   for (let i = 0; i < N_LINKS; i++) {
@@ -483,7 +531,7 @@ function draw2Switch(d) {
   <rect width="${W}" height="${H}" fill="#0d1117" rx="8"/>
 
   ${text(W/2, 28, '2-Switch — Non-Blocking Fabric', { fs: 15, weight: '700', fill: '#58a6ff' })}
-  ${text(W/2, 46, `${d.portSpeed}G server ports  ·  32 × 800G inter-switch links  ·  1:1 oversubscription`, { fs: 10, fill: '#8b949e' })}
+  ${text(W/2, 46, `${d.portSpeed}G server ports  ·  ${islLabel} inter-switch links  ·  1:1 oversubscription`, { fs: 10, fill: '#8b949e' })}
 
   <!-- Labels above switches -->
   ${text(s1x + SW/2, sy - 18, 'Leaf Switch 1', { fs: 11, weight: '600', fill: '#3fb950' })}
@@ -495,8 +543,8 @@ function draw2Switch(d) {
   ${linkLines}
 
   <!-- Link label in gap -->
-  ${text(midX, sy + SH/2 - 8, '32 × 800G', { fs: 11, fill: '#58a6ff', weight: '700' })}
-  ${text(midX, sy + SH/2 + 8, '25.6 Tbps', { fs: 10, fill: '#8b949e' })}
+  ${text(midX, sy + SH/2 - 8, islLabel, { fs: 11, fill: '#58a6ff', weight: '700' })}
+  ${text(midX, sy + SH/2 + 8, islBw,    { fs: 10, fill: '#8b949e' })}
 
   <!-- Switch boxes (no text inside) -->
   ${rect(s1x, sy, SW, SH, 5, '#161b22', '#3fb950')}
@@ -531,55 +579,52 @@ function draw2Switch(d) {
 // ═══════════════════════════════════════════════════════
 function drawSpineLeaf(d) {
   // ── Sizing: fit ALL switches in a fixed target width ──
-  const PAD_L    = 68;  // left padding (for tier labels)
+  const PAD_L    = 68;
   const PAD_R    = 24;
   const TARGET_W = 1020;
   const maxRow   = Math.max(d.spineCount, d.leafCount);
 
-  // Switch width dynamically chosen to fill TARGET_W
   const stride   = Math.floor((TARGET_W - PAD_L - PAD_R) / maxRow);
   const SW       = Math.max(10, stride - Math.max(3, Math.round(stride * 0.18)));
   const HGAP     = stride - SW;
-  const SH       = Math.max(8, Math.round(SW * 0.62));  // height proportional
+  const SH       = Math.max(8, Math.round(SW * 0.62));
   const rx       = Math.max(2, Math.round(SW * 0.12));
 
   const spineRowW = d.spineCount * stride - HGAP;
   const leafRowW  = d.leafCount  * stride - HGAP;
   const W         = PAD_L + Math.max(spineRowW, leafRowW) + PAD_R + HGAP;
 
-  // Show small index numbers only when switches are wide enough
   const showIdx = SW >= 22;
   const labelFs = Math.max(7, Math.min(10, SW * 0.18));
 
-  // Vertical layout
   const TITLE_H  = 58;
   const SPINE_Y  = TITLE_H + 26;
-  const VGAP     = Math.max(70, Math.min(120, W * 0.09));  // gap for connection lines
+  const VGAP     = Math.max(70, Math.min(120, W * 0.09));
   const LEAF_Y   = SPINE_Y + SH + VGAP;
   const SRV_GAP  = Math.max(28, Math.min(50, VGAP * 0.45));
   const SERVER_Y = LEAF_Y + SH + SRV_GAP;
   const srvH     = Math.max(12, Math.min(26, SH * 0.8));
   const H        = SERVER_Y + srvH + 52;
 
-  // Row x offsets (centre each tier independently)
   const spineX0 = PAD_L + ((W - PAD_L - PAD_R) - spineRowW) / 2;
   const leafX0  = PAD_L + ((W - PAD_L - PAD_R) - leafRowW)  / 2;
 
-  // Pre-compute centres
   const spineCX = Array.from({length: d.spineCount}, (_, i) => spineX0 + i * stride + SW / 2);
   const leafCX  = Array.from({length: d.leafCount},  (_, i) => leafX0  + i * stride + SW / 2);
 
-  // Line opacity: scale so the fabric doesn't look solid on large designs
   const totalLines  = d.spineCount * d.leafCount;
   const lineOpacity = Math.max(0.06, Math.min(0.55, 3.5 / Math.sqrt(totalLines)));
   const lineSW      = Math.max(0.5, Math.min(1.2, 8 / Math.sqrt(totalLines)));
 
-  // ── Build SVG ──
+  const islLabel = `${d.linksPerLeafPerSpine}×${d.interSwitchLinkSpeed}G`;
+  const subtitle = `${d.spineCount} spine  ·  ${d.leafCount} leaf  ·  ${d.totalSwitches} switches  ·  ${islLabel} per leaf-spine pair  ·  ${d.portSpeed}G servers  ·  1:1`;
+  const summarySpinePorts = `each spine uses ${d.portsUsedPerSpine}/${d.spinePortsTotal} ${d.interSwitchLinkSpeed}G ports`;
+
   let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
   <rect width="${W}" height="${H}" fill="#0d1117" rx="8"/>
 
   ${text(W/2, 22, 'Spine / Leaf — Non-Blocking Fat-Tree', { fs: 15, weight: '700', fill: '#58a6ff' })}
-  ${text(W/2, 40, `${d.spineCount} spine  ·  ${d.leafCount} leaf  ·  ${d.totalSwitches} switches  ·  ${d.linksPerLeafPerSpine}×800G per leaf-spine pair  ·  ${d.portSpeed}G server ports  ·  1:1`, { fs: 10, fill: '#8b949e' })}
+  ${text(W/2, 40, subtitle, { fs: 10, fill: '#8b949e' })}
 
   <!-- Tier labels -->
   ${text(8, SPINE_Y  + SH / 2 + 4, 'SPINE',   { fs: 8, fill: '#f78166', weight: '700', anchor: 'start' })}
@@ -607,7 +652,6 @@ function drawSpineLeaf(d) {
     s += rect(x, LEAF_Y, SW, SH, rx, '#1e2e1e', '#3fb950');
     if (showIdx) s += text(cx, LEAF_Y + SH + 11, `L${i+1}`, { fs: labelFs, fill: '#3fb950' });
 
-    // Downlink to server block
     s += line(cx, LEAF_Y + SH, cx, SERVER_Y, '#3fb950', Math.max(0.6, lineSW), '', Math.min(0.6, lineOpacity * 2));
     s += rect(x, SERVER_Y, SW, srvH, Math.max(2, rx - 1), 'rgba(210,168,255,0.1)', 'rgba(210,168,255,0.55)');
   });
@@ -617,7 +661,7 @@ function drawSpineLeaf(d) {
   s += `
   <rect x="${PAD_L}" y="${sumY}" width="${W - PAD_L - PAD_R}" height="26" fill="rgba(88,166,255,0.08)" rx="5"/>
   ${text(W/2, sumY + 17,
-    `${d.totalServerPorts.toLocaleString()} × ${d.portSpeed}G server ports  ·  ${fmt(d.totalBandwidthGbps)} aggregate  ·  each spine uses ${d.portsUsedPerSpine}/${SWITCH_PORTS} ports`,
+    `${d.totalServerPorts.toLocaleString()} × ${d.portSpeed}G server ports  ·  ${fmt(d.totalBandwidthGbps)} aggregate  ·  ${summarySpinePorts}`,
     { fs: 11, fill: '#58a6ff' })}
 `;
 
